@@ -6,7 +6,7 @@ metadata:
   labels:
     app: {{ .Values.name }}
 spec:
-  selector: 
+  selector:
     matchLabels:
       app: {{ .Values.name }}
   template:
@@ -92,6 +92,11 @@ spec:
               configMapKeyRef:
                 name: {{ .Values.name }}-aws-config
                 key: AWS_ENDPOINT_URL
+          - name: "AWS_ENDPOINT_URL_STS"
+            valueFrom:
+              configMapKeyRef:
+                name: {{ .Values.name }}-aws-config
+                key: AWS_ENDPOINT_URL_STS
           {{- end }}
           - name: "AWS_ENDPOINT_URL_S3"
             valueFrom:
@@ -115,7 +120,7 @@ spec:
                 name: {{ .Values.awsAccessSecret }}
                 key: AWS_SECRET_ACCESS_KEY
                 optional: true
-                
+
           - name: "SCHEDULER_BACKEND"
             value: {{ .Values.SCHEDULER_BACKEND | quote }}
 
@@ -138,7 +143,7 @@ spec:
             value: {{ .Values.STATSD_PORT | quote }}
 
           - name: "SERVICE_NAME"
-            value: {{ .Values.SERVICE_NAME | quote }}
+            value: {{ .Values.SERVICE_NAME | default .Release.Name | quote }}
 
           - name: "SERVICE_VERSION"
             value: {{ .Values.SERVICE_VERSION | quote }}
@@ -148,10 +153,10 @@ spec:
 
           - name: "PRODUCT_NAME"
             value: {{ .Values.PRODUCT_NAME }}
-          
+
           - name: "OTEL_EXPORTER_OTLP_ENDPOINT"
             value: {{ .Values.OTEL_EXPORTER_OTLP_ENDPOINT | quote }}
-          
+
           - name: "OTEL_EXPORTER_OTLP_INSECURE"
             value: {{ .Values.OTEL_EXPORTER_OTLP_INSECURE | quote }}
 
@@ -171,10 +176,10 @@ spec:
               secretKeyRef:
                 name: {{ .Values.tlsAuthSecretName | default "tls-auth-secret" }}
                 key: KEYSTORE_PASSWORD
-          
+
           - name: "ENVIRONMENT"
             value: {{ .Values.ENVIRONMENT }}
-          
+
 
           volumeMounts:
             - name: dpn-tls

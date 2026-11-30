@@ -1,3 +1,4 @@
+imagePullSecret: ""
 # Reference/manual-deploy values for the generic producer topic adaptor.
 # See blueprints/producer/file/adaptor/charts/values.yaml for the general note
 # on how this relates to the self-service UI's dynamic deployment path.
@@ -47,7 +48,7 @@ replicaCount: 1
 
 STATSD_HOST: ""
 STATSD_PORT: 8125
-SERVICE_NAME: dpn data pipeline
+SERVICE_NAME: ""   # empty = use the Helm release name, so each deployment is its own "job" in Prometheus
 SERVICE_VERSION: 1.0.0
 OTEL_EXPORTER_OTLP_ENDPOINT: dpn-otel-collector.ns-dpn-health-01.svc.cluster.local:4318
 OTEL_EXPORTER_OTLP_INSECURE: false
@@ -75,8 +76,6 @@ hpa:
       - type: Percent
         value: 50
         periodSeconds: 60
-
-imagePullSecret: ""
 
 serviceAccount:
   create: ""

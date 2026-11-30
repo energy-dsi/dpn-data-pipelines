@@ -106,7 +106,7 @@ spec:
             value: {{ .Values.statsdPort | quote }}
 
           - name: "SERVICE_NAME"
-            value: {{ .Values.SERVICE_NAME }}
+            value: {{ .Values.SERVICE_NAME | default .Release.Name | quote }}
 
           - name: "SERVICE_VERSION"
             value: {{ .Values.SERVICE_VERSION }}

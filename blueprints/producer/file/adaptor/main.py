@@ -128,7 +128,9 @@ class AdaptorFileProcess:
         # backend's component_name, so every log this class emits directly
         # (i.e. not via StepLogger/ctx) still carries a matching component.name.
         self.product_name: str = os.getenv("PRODUCT_NAME", "")
-        self.component_name = f"producer-file-adaptor-{self.product_name or 'unknown'}"
+        self.component_name = os.getenv("COMPONENT_NAME") or (
+            f"producer-file-adaptor-{self.product_name or 'unknown'}"
+        )
 
         # Initialize OpenTelemetry
         self.tracer = OtelTracer.initialize(
@@ -404,7 +406,7 @@ class AdaptorFileProcess:
 # ---------------------------------------------------------------------------
 @traced(span_name="producer_file_adaptor_pipeline")
 @timed_metric("pipeline_total_duration", "Total pipeline execution time")
-def run(ctx: PipelineContext) -> None:
+def _run_pipeline(ctx: PipelineContext) -> None:
     """
     Execute one adaptor cycle.
 
@@ -452,7 +454,7 @@ def run(ctx: PipelineContext) -> None:
             span.set_attribute("error.type", type(exc).__name__)
             step_log.step_failed(ctx, "read_source_file_info", exc=exc)
             exc_handle.handle_storage_exception(exc, _provider_label(exc))
-            return
+            raise
 
         if not source_files:
             adaptor.logger.info(
@@ -510,6 +512,22 @@ def _provider_label(exc: Exception) -> str:
 # ---------------------------------------------------------------------------
 # Entry point — scheduler-agnostic bootstrap
 # ---------------------------------------------------------------------------
+
+def run(ctx: PipelineContext) -> None:
+    """
+    Scheduler entry point: one cycle of the producer file adaptor.
+
+    _run_pipeline() re-raises a run-level failure (the source could not be
+    listed) so timed_metric records pipeline_total_duration{status="error"},
+    which feeds the dashboard's "Failed Pipeline Runs". The failure is already
+    logged and on the span, and must not stop the scheduler loop, so it is
+    swallowed here.
+    """
+    try:
+        _run_pipeline(ctx)
+    except Exception:
+        pass
+
 
 if __name__ == "__main__":  # pragma: no cover
     # Set SCHEDULER_BACKEND env var to choose mode:

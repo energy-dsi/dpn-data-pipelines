@@ -1,3 +1,4 @@
+imagePullSecret: ""
 # ============================================================
 # Kafka Configuration (Source Cluster)
 # ============================================================
@@ -37,8 +38,8 @@ srcGroupId: consumer-topic-extractor # Consumer group ID
 namespace: ns-dpn-01 # Kubernetes namespace
 name: dpn-consumer-topic-extractor # Service/deployment name
 imageRegistry: ""
-imageName: dpn-consumer-topic-extractor
-imageTag: ""
+imageName: dpn-consumer-topic-extractor # Container image name (as pushed by dpn-self-service-ci)
+imageTag: "" # Set at deploy time
 
 # ============================================================
 # Pipeline Configuration
@@ -113,8 +114,6 @@ consumerRetryDelaySecs: 5
 producerFlushTimeoutSecs: 10
 
 ENVIRONMENT: development
-
-imagePullSecret: ""
 
 serviceAccount:
   create: ""
