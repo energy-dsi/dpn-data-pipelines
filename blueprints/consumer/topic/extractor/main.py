@@ -44,7 +44,6 @@ from opentelemetry import context as _otel_context
 from dotenv import load_dotenv
 
 
-from dpn_observability_sdk.component_name import resolve_component_name
 from dpn_observability_sdk.otel_logger import OtelLogger as Logging
 from dpn_observability_sdk.otel_tracer import OtelTracer
 from dpn_observability_sdk.otel_metrics import OtelMetrics
@@ -98,7 +97,7 @@ class TopicForwarder:
         # Same identifier used for the HeartbeatLogger and the scheduler
         # backend's component_name, so every log this class emits directly
         # (i.e. not via StepLogger/ctx) still carries a matching component.name.
-        self.component_name = resolve_component_name(self.SERVICE_NAME)
+        self.component_name = self.SERVICE_NAME
 
         # Initialize OpenTelemetry
         self.tracer = OtelTracer.initialize(
@@ -366,7 +365,6 @@ class TopicForwarder:
             span.set_attribute("window.timeout_seconds", stop_after or 0)
 
             messages_processed = 0
-            last_error: Exception | None = None
 
             # Calculate deadline if timeout is specified
             deadline = time.monotonic() + stop_after if stop_after else None
@@ -438,7 +436,6 @@ class TopicForwarder:
                         last_message_time = time.monotonic()
 
                 except KafkaException as kafka_error:
-                    last_error = kafka_error
                     span.set_attribute("error.type", "kafka_error")
                     span.record_exception(kafka_error)
                     self.logger.error(
@@ -451,7 +448,6 @@ class TopicForwarder:
                     )
 
                 except Exception as unexpected_error:
-                    last_error = unexpected_error
                     span.set_attribute("error.type", "unexpected_error")
                     span.record_exception(unexpected_error)
                     self.logger.error(
@@ -493,19 +489,12 @@ class TopicForwarder:
                 time.sleep(self.retry_delay)
 
             span.set_attribute("messages.processed", messages_processed)
-            span.set_attribute("window.status", "completed" if last_error is None else "error")
-
-            # The loop above keeps retrying so one bad poll doesn't cost the
-            # whole window, but a window that hit an error must not look
-            # like a healthy run: raise it so @timed_metric (here and on
-            # run()) records status="error".
-            if last_error is not None:
-                raise last_error
+            span.set_attribute("window.status", "completed")
 
 
 @traced(span_name="consumer_topic_extractor_pipeline")
 @timed_metric("pipeline_total_duration", "Total pipeline execution time")
-def _run_pipeline(ctx: PipelineContext) -> None:
+def run(ctx: PipelineContext) -> None:
     """
     Entry point for the topic extractor pipeline stage.
 
@@ -560,20 +549,6 @@ def _run_pipeline(ctx: PipelineContext) -> None:
             span.record_exception(exc)
             step_log.step_failed(ctx, operation, exc=exc)
             raise
-
-
-def run(ctx: PipelineContext) -> None:
-    """Scheduler entry point.
-
-    _run_pipeline() re-raises a window-level failure so @timed_metric records
-    it as pipeline_total_duration{status="error"}. It is swallowed here (it is
-    already logged by step_failed) because the scheduler backends do not catch
-    exceptions: letting it escape would crash-loop the pod.
-    """
-    try:
-        _run_pipeline(ctx)
-    except Exception:
-        pass
 
 
 if __name__ == "__main__":
