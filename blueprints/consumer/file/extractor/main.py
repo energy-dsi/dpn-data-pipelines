@@ -68,7 +68,6 @@ from utils.config_validator import validate_cloud_config, validate_kafka_config
 from utils.data_transection import DataTransection, gcp_credentials_from_env
 from utils.exception_handler import HandleExceptions
 from utils.kafka_transection import KafkaTransection
-from dpn_observability_sdk.component_name import resolve_component_name
 from dpn_observability_sdk.otel_logger import OtelLogger as Logging
 from dpn_observability_sdk.otel_tracer import OtelTracer
 from dpn_observability_sdk.otel_metrics import OtelMetrics
@@ -104,7 +103,7 @@ class ExtractorFileProcess:
         # Same identifier used for the HeartbeatLogger and the scheduler
         # backend's component_name, so every log this class emits directly
         # (i.e. not via StepLogger/ctx) still carries a matching component.name.
-        self.component_name = resolve_component_name("consumer-file-extractor")
+        self.component_name = "consumer-file-extractor"
 
         # Initialize OpenTelemetry
         self.tracer = OtelTracer.initialize(
@@ -358,13 +357,11 @@ class ExtractorFileProcess:
 
                 self.files_processed.add(1, {
                     "cloud_provider": self.cloud_provider,
-                    "container": self.src_container,
                     "status": "success" if result.copied else "skipped",
                 })
 
                 self.file_copy_duration.record(duration_ms, {
                     "cloud_provider": self.cloud_provider,
-                    "container": self.src_container,
                 })
 
                 span.set_attribute("file.copied", result.copied)
@@ -389,7 +386,6 @@ class ExtractorFileProcess:
             except Exception as exc:
                 self.files_processed.add(1, {
                     "cloud_provider": self.cloud_provider,
-                    "container": self.src_container,
                     "status": "error",
                 })
 
@@ -498,7 +494,7 @@ def _copy_one(proc: "ExtractorFileProcess", file_name: str, parent_otel_context)
 # =============================================================================
 @traced(span_name="consumer_file_extractor_pipeline")
 @timed_metric("pipeline_total_duration", "Total pipeline execution time")
-def _run_pipeline(ctx: PipelineContext) -> None:
+def run(ctx: PipelineContext) -> None:
     """
     Execute one extractor pipeline cycle.
 
@@ -547,7 +543,7 @@ def _run_pipeline(ctx: PipelineContext) -> None:
             span.record_exception(exc)
             step_log.step_failed(ctx, "list_files", exc=exc)
             exc_h.handle_storage_exception(exc, _provider(exc))
-            raise
+            return
 
         # No files case
         if not files:
@@ -637,22 +633,6 @@ def _run_pipeline(ctx: PipelineContext) -> None:
 # =============================================================================
 # Application Entry Point
 # =============================================================================
-def run(ctx: PipelineContext) -> None:
-    """
-    Scheduler entry point: one cycle of the consumer file extractor.
-
-    _run_pipeline() re-raises a run-level failure (the source could not be
-    listed) so timed_metric records pipeline_total_duration{status="error"},
-    which feeds the dashboard's "Failed Pipeline Runs". The failure is already
-    logged and on the span, and must not stop the scheduler loop, so it is
-    swallowed here.
-    """
-    try:
-        _run_pipeline(ctx)
-    except Exception:
-        pass
-
-
 if __name__ == "__main__":
     """
     Scheduler-agnostic execution entry.
